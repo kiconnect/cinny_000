@@ -1006,7 +1006,7 @@ export function RoomViewHeader({ callView }: { callView?: boolean }) {
                 size="300"
                 variant="Secondary"
                 onClick={handleOpenPortal}
-                aria-label="Benutzerverwaltung öffnen"
+                aria-label="Patientenverwaltung öffnen"
                 style={{
                   marginInline: toRem(4),
                   border: '1px solid #c7cdd1',
@@ -1017,7 +1017,7 @@ export function RoomViewHeader({ callView }: { callView?: boolean }) {
                 }}
               >
                 <Text as="span" size="T200" style={{ color: '#111111' }}>
-                  Benutzerverwaltung
+                  Patienten
                 </Text>
               </Button>
             )}

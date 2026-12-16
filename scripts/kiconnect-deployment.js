@@ -6,8 +6,8 @@ const PROFILES = {
     hostname: 'devcinny.kiconnect.at',
     matrixServer: 'dev.kiconnect.at',
     portalOrigin: 'https://devportal.kiconnect.at',
-    logoutIssuer: 'https://devsso.id-am.at/realms/KIconnect',
-    unlockIssuer: 'https://devsso.id-am.at/realms/KIconnect',
+    logoutIssuer: 'https://devsso.kiconnect.at/realms/KIconnect',
+    unlockIssuer: 'https://devsso.kiconnect.at/realms/KIconnect',
   },
   prod: {
     hostname: 'cinny.kiconnect.at',
