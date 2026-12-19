@@ -1,0 +1,143 @@
+.wc-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  margin: 9px 12px;
+  background: #edf3f4;
+  border: 1px solid #d5e4e6;
+  border-radius: 15px;
+  flex-shrink: 0;
+}
+.wc-nav button,
+.wc-action,
+.wc-link {
+  min-height: 44px;
+  font: 600 15px/1.3 system-ui, sans-serif;
+  cursor: pointer;
+  border: none;
+  border-radius: 11px;
+  padding: 9px 16px;
+  color: #245069;
+  background: transparent;
+}
+.wc-nav button:hover,
+.wc-link:hover {
+  background: #dcebed;
+}
+.wc-nav button[aria-pressed='true'],
+.wc-action {
+  background: #066e72;
+  color: white;
+  box-shadow: 0 2px 6px #064d5317;
+}
+.wc-nav .wc-history {
+  margin-left: auto;
+}
+.wc-nav button:focus-visible,
+.wc-action:focus-visible,
+.wc-link:focus-visible {
+  outline: 3px solid #168ca0;
+  outline-offset: 1px;
+}
+.wc-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 7px;
+  background: #edaa26;
+  border-radius: 50%;
+}
+.wc-sheet {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  background: #eff5f5;
+  color: #142d40;
+  padding: 16px;
+  overscroll-behavior: contain;
+}
+.wc-sheet[hidden],
+.wc-short {
+  display: none;
+}
+.wc-card,
+.wc-form {
+  margin: 0 auto;
+  width: 100%;
+  max-width: 680px;
+  background: white;
+  border-radius: 17px;
+  border: 1px solid #d6e5e8;
+  box-sizing: border-box;
+  box-shadow: 0 5px 25px #00355508;
+}
+.wc-card {
+  padding: 24px;
+  line-height: 1.55;
+}
+.wc-card small {
+  color: #066e72;
+  font-weight: 700;
+  letter-spacing: 1px;
+  font-size: 12px;
+}
+.wc-card h2 {
+  margin: 6px 0 16px;
+  font-size: 22px;
+}
+.wc-card p {
+  margin: 16px 0;
+}
+.wc-card button {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.wc-action:disabled {
+  opacity: 0.55;
+}
+.wc-form button {
+  cursor: pointer;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wc-form input {
+  max-width: 100%;
+}
+.wc-form > div {
+  border-radius: 16px;
+}
+.wc-form * {
+  min-width: 0;
+}
+@media (max-width: 680px) {
+  .wc-nav {
+    margin: 5px 6px;
+    padding: 4px;
+    gap: 3px;
+  }
+  .wc-nav button {
+    padding: 7px 8px;
+    font-size: 14px;
+  }
+  .wc-nav button:not(.wc-history) {
+    flex: auto;
+  }
+  .wc-full {
+    display: none;
+  }
+  .wc-short {
+    display: inline;
+  }
+  .wc-sheet {
+    padding: 7px;
+  }
+  .wc-form > div {
+    padding: 14px !important;
+  }
+  .wc-card {
+    padding: 17px;
+  }
+}

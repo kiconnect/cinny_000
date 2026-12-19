@@ -1,4 +1,6 @@
+import { webchat } from '../../webchat';
 export const checkIndexedDBSupport = async (): Promise<boolean> => {
+  if (webchat) return true;
   const ts = new Date().getTime();
   const dbName = `checkIndexedDBSupport-${ts}`;
   return new Promise((resolve) => {

@@ -78,11 +78,54 @@ type MedicationDialogContent = {
   error?: string;
 };
 
+function MedicationFrame({
+  inline,
+  title,
+  style,
+  children,
+}: {
+  inline: boolean;
+  title: string;
+  style: React.CSSProperties;
+  children: React.ReactElement;
+}) {
+  if (inline)
+    return (
+      <section aria-labelledby={title} className="wc-form">
+        {children}
+      </section>
+    );
+  return (
+    <Overlay open backdrop={<OverlayBackdrop />}>
+      <OverlayCenter>
+        <FocusTrap
+          focusTrapOptions={{
+            escapeDeactivates: false,
+            clickOutsideDeactivates: false,
+            initialFocus: false,
+          }}
+        >
+          <Dialog
+            variant="Surface"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title}
+            style={style}
+          >
+            {children}
+          </Dialog>
+        </FocusTrap>
+      </OverlayCenter>
+    </Overlay>
+  );
+}
+
 type MedicationDialogProps = {
+  inline?: boolean;
   room: Room;
 };
 
-export function MedicationDialogView({ room }: MedicationDialogProps) {
+export function MedicationDialogView({ room, inline = false }: MedicationDialogProps) {
   const mx = useMatrixClient();
   const dialogEvent =
     useStateEvent(room, DIALOG_EVENT as StateEvent) ??
@@ -475,176 +518,146 @@ export function MedicationDialogView({ room }: MedicationDialogProps) {
 
   if (content.stage === 'beneficiary') {
     return (
-      <Overlay open backdrop={<OverlayBackdrop />}>
-        <OverlayCenter>
-          <FocusTrap
-            focusTrapOptions={{
-              escapeDeactivates: false,
-              clickOutsideDeactivates: false,
-              initialFocus: false,
+      <MedicationFrame
+        inline={inline}
+        title="medication-beneficiary-dialog-title"
+        style={baseDialogStyle}
+      >
+        <Box
+          direction="Column"
+          gap="300"
+          style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
+        >
+          <Box direction="Column" gap="100">
+            <Text id="medication-beneficiary-dialog-title" size="H4">
+              Für wen ist das Rezept?
+            </Text>
+            <Text>Bitte wählen Sie aus, für wen die Medikamente benötigt werden.</Text>
+          </Box>
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => void chooseBeneficiary('self')}
+            style={formButtonStyle}
+          >
+            Für mich selbst
+          </Button>
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => void chooseBeneficiary('relative')}
+            style={formButtonStyle}
+          >
+            Für eine angehörige Person
+          </Button>
+          {(localError || content.error) && (
+            <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
+          )}
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => sendAction('cancel')}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              color: '#111111',
+              border: '2px solid #6f6f6f',
+              borderRadius: 8,
             }}
           >
-            <Dialog
-              variant="Surface"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="medication-beneficiary-dialog-title"
-              style={baseDialogStyle}
-            >
-              <Box
-                direction="Column"
-                gap="300"
-                style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
-              >
-                <Box direction="Column" gap="100">
-                  <Text id="medication-beneficiary-dialog-title" size="H4">
-                    Für wen ist das Rezept?
-                  </Text>
-                  <Text>Bitte wählen Sie aus, für wen die Medikamente benötigt werden.</Text>
-                </Box>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => void chooseBeneficiary('self')}
-                  style={formButtonStyle}
-                >
-                  Für mich selbst
-                </Button>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => void chooseBeneficiary('relative')}
-                  style={formButtonStyle}
-                >
-                  Für eine angehörige Person
-                </Button>
-                {(localError || content.error) && (
-                  <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
-                )}
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => sendAction('cancel')}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    color: '#111111',
-                    border: '2px solid #6f6f6f',
-                    borderRadius: 8,
-                  }}
-                >
-                  Abbrechen
-                </Button>
-              </Box>
-            </Dialog>
-          </FocusTrap>
-        </OverlayCenter>
-      </Overlay>
+            Abbrechen
+          </Button>
+        </Box>
+      </MedicationFrame>
     );
   }
 
   if (content.stage === 'relative_details') {
     const svnrValid = relativeSvnr.replace(/\D/g, '').length === 10;
     return (
-      <Overlay open backdrop={<OverlayBackdrop />}>
-        <OverlayCenter>
-          <FocusTrap
-            focusTrapOptions={{
-              escapeDeactivates: false,
-              clickOutsideDeactivates: false,
-              initialFocus: false,
+      <MedicationFrame
+        inline={inline}
+        title="medication-relative-dialog-title"
+        style={baseDialogStyle}
+      >
+        <Box
+          direction="Column"
+          gap="300"
+          style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
+        >
+          <Box direction="Column" gap="100">
+            <Text id="medication-relative-dialog-title" size="H4">
+              Daten der Person
+            </Text>
+            <Text>Bitte geben Sie die Daten der Person ein, für die das Rezept benötigt wird.</Text>
+          </Box>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Text>Vorname</Text>
+            <input
+              value={relativeFirstName}
+              onChange={(evt) => setRelativeFirstName(evt.currentTarget.value)}
+              autoComplete="given-name"
+              style={textInputStyle}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Text>Familienname</Text>
+            <input
+              value={relativeLastName}
+              onChange={(evt) => setRelativeLastName(evt.currentTarget.value)}
+              autoComplete="family-name"
+              style={textInputStyle}
+            />
+          </label>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <Text>SV-Nummer</Text>
+            <input
+              value={relativeSvnr}
+              onChange={(evt) => setRelativeSvnr(evt.currentTarget.value)}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="10-stellig"
+              style={textInputStyle}
+            />
+          </label>
+          {(localError || content.error) && (
+            <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
+          )}
+          <Button
+            variant="Primary"
+            disabled={
+              sending || !relativeFirstName.trim() || !relativeLastName.trim() || !svnrValid
+            }
+            onClick={() => void submitRelativeDetails()}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              border: '2px solid #1e7f93',
+              borderRadius: 8,
+              color: '#111111',
             }}
           >
-            <Dialog
-              variant="Surface"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="medication-relative-dialog-title"
-              style={baseDialogStyle}
-            >
-              <Box
-                direction="Column"
-                gap="300"
-                style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
-              >
-                <Box direction="Column" gap="100">
-                  <Text id="medication-relative-dialog-title" size="H4">
-                    Daten der Person
-                  </Text>
-                  <Text>
-                    Bitte geben Sie die Daten der Person ein, für die das Rezept benötigt wird.
-                  </Text>
-                </Box>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <Text>Vorname</Text>
-                  <input
-                    value={relativeFirstName}
-                    onChange={(evt) => setRelativeFirstName(evt.currentTarget.value)}
-                    autoComplete="given-name"
-                    style={textInputStyle}
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <Text>Familienname</Text>
-                  <input
-                    value={relativeLastName}
-                    onChange={(evt) => setRelativeLastName(evt.currentTarget.value)}
-                    autoComplete="family-name"
-                    style={textInputStyle}
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <Text>SV-Nummer</Text>
-                  <input
-                    value={relativeSvnr}
-                    onChange={(evt) => setRelativeSvnr(evt.currentTarget.value)}
-                    inputMode="numeric"
-                    autoComplete="off"
-                    placeholder="10-stellig"
-                    style={textInputStyle}
-                  />
-                </label>
-                {(localError || content.error) && (
-                  <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
-                )}
-                <Button
-                  variant="Primary"
-                  disabled={
-                    sending || !relativeFirstName.trim() || !relativeLastName.trim() || !svnrValid
-                  }
-                  onClick={() => void submitRelativeDetails()}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    border: '2px solid #1e7f93',
-                    borderRadius: 8,
-                    color: '#111111',
-                  }}
-                >
-                  Weiter
-                </Button>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => sendAction('cancel')}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    color: '#111111',
-                    border: '2px solid #6f6f6f',
-                    borderRadius: 8,
-                  }}
-                >
-                  Abbrechen
-                </Button>
-              </Box>
-            </Dialog>
-          </FocusTrap>
-        </OverlayCenter>
-      </Overlay>
+            Weiter
+          </Button>
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => sendAction('cancel')}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              color: '#111111',
+              border: '2px solid #6f6f6f',
+              borderRadius: 8,
+            }}
+          >
+            Abbrechen
+          </Button>
+        </Box>
+      </MedicationFrame>
     );
   }
 
@@ -684,85 +697,79 @@ export function MedicationDialogView({ room }: MedicationDialogProps) {
     );
 
     return (
-      <Overlay open backdrop={<OverlayBackdrop />}>
-        <OverlayCenter>
-          <FocusTrap
-            focusTrapOptions={{
-              escapeDeactivates: false,
-              clickOutsideDeactivates: false,
-              initialFocus: false,
+      <MedicationFrame
+        inline={inline}
+        title="medication-method-dialog-title"
+        style={baseDialogStyle}
+      >
+        <Box
+          direction="Column"
+          gap="300"
+          style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
+        >
+          <Box direction="Column" gap="100">
+            <Text id="medication-method-dialog-title" size="H4">
+              Medikamente angeben
+            </Text>
+            <Text>
+              {inline
+                ? 'Suchen Sie im Katalog oder wählen Sie aus Ihren bisherigen Medikamenten.'
+                : 'Wie möchten Sie Ihre Medikamente angeben?'}
+            </Text>
+          </Box>
+
+          {!inline && (
+            <>
+              <Button
+                variant="Secondary"
+                disabled={sending}
+                onClick={() => void chooseInputMethod('photo')}
+                style={methodButtonStyle}
+              >
+                {renderUploadIcon()}
+                Foto der Medikamentenliste machen oder hochladen
+              </Button>
+              <Button
+                variant="Secondary"
+                disabled={sending}
+                onClick={() => void chooseInputMethod('report')}
+                style={methodButtonStyle}
+              >
+                {renderUploadIcon()}
+                Befund mit den Medikamenten hochladen
+              </Button>
+            </>
+          )}
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => void chooseInputMethod('list')}
+            style={methodButtonStyle}
+          >
+            Medikamente aus einer Liste auswählen
+          </Button>
+
+          {(localError || content.error) && (
+            <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
+          )}
+
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => sendAction('cancel')}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              color: '#111111',
+              border: '2px solid #6f6f6f',
+              borderRadius: 8,
             }}
           >
-            <Dialog
-              variant="Surface"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="medication-method-dialog-title"
-              style={baseDialogStyle}
-            >
-              <Box
-                direction="Column"
-                gap="300"
-                style={{ padding: 20, backgroundColor: '#ffffff', color: '#111111' }}
-              >
-                <Box direction="Column" gap="100">
-                  <Text id="medication-method-dialog-title" size="H4">
-                    Medikamente angeben
-                  </Text>
-                  <Text>Wie möchten Sie Ihre Medikamente angeben?</Text>
-                </Box>
-
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => void chooseInputMethod('photo')}
-                  style={methodButtonStyle}
-                >
-                  {renderUploadIcon()}
-                  Foto der Medikamentenliste machen oder hochladen
-                </Button>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => void chooseInputMethod('report')}
-                  style={methodButtonStyle}
-                >
-                  {renderUploadIcon()}
-                  Befund mit den Medikamenten hochladen
-                </Button>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => void chooseInputMethod('list')}
-                  style={methodButtonStyle}
-                >
-                  Medikamente aus einer Liste auswählen
-                </Button>
-
-                {(localError || content.error) && (
-                  <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
-                )}
-
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => sendAction('cancel')}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    color: '#111111',
-                    border: '2px solid #6f6f6f',
-                    borderRadius: 8,
-                  }}
-                >
-                  Abbrechen
-                </Button>
-              </Box>
-            </Dialog>
-          </FocusTrap>
-        </OverlayCenter>
-      </Overlay>
+            Abbrechen
+          </Button>
+        </Box>
+      </MedicationFrame>
     );
   }
 
@@ -787,369 +794,358 @@ export function MedicationDialogView({ room }: MedicationDialogProps) {
   });
 
   return (
-    <Overlay open backdrop={<OverlayBackdrop />}>
-      <OverlayCenter>
-        <FocusTrap
-          focusTrapOptions={{
-            escapeDeactivates: false,
-            clickOutsideDeactivates: false,
-            initialFocus: false,
-          }}
-        >
-          <Dialog
-            variant="Surface"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="medication-dialog-title"
+    <MedicationFrame
+      inline={inline}
+      title="medication-dialog-title"
+      style={{
+        width: 'min(680px, calc(100vw - 24px))',
+        height: 'min(720px, calc(100dvh - 24px))',
+        overflow: 'hidden',
+        backgroundColor: '#ffffff',
+        color: '#111111',
+      }}
+    >
+      <Box
+        direction="Column"
+        gap="300"
+        style={{
+          padding: 20,
+          height: inline ? 'auto' : '100%',
+          minHeight: 0,
+          boxSizing: 'border-box',
+          backgroundColor: '#ffffff',
+          color: '#111111',
+        }}
+      >
+        <Box direction="Column" gap="100" style={{ flexShrink: 0 }}>
+          <Text id="medication-dialog-title" size="H4">
+            Medikamente auswählen
+          </Text>
+        </Box>
+
+        <Box gap="100" style={{ flexWrap: 'wrap', flexShrink: 0 }}>
+          <Button
+            style={tabStyle(activeList === 'previous')}
+            onClick={() => setActiveList('previous')}
+          >
+            Bisherige ({previous.length})
+          </Button>
+          <Button style={tabStyle(activeList === 'search')} onClick={() => setActiveList('search')}>
+            Neu suchen
+          </Button>
+          <Button
+            style={tabStyle(activeList === 'selected')}
+            onClick={() => setActiveList('selected')}
+          >
+            Ausgewählt ({selected.length})
+          </Button>
+        </Box>
+
+        {activeList === 'search' && (
+          <input
+            type="search"
+            value={query}
+            onChange={(evt: ChangeEvent<HTMLInputElement>) => setQuery(evt.currentTarget.value)}
+            placeholder="Medikament suchen"
+            autoComplete="off"
+            autoFocus
             style={{
-              width: 'min(680px, calc(100vw - 24px))',
-              height: 'min(720px, calc(100dvh - 24px))',
-              overflow: 'hidden',
-              backgroundColor: '#ffffff',
+              width: '100%',
+              minHeight: 44,
+              border: '2px solid rgba(127, 127, 127, 0.55)',
+              borderRadius: 8,
+              padding: '8px 12px',
+              font: 'inherit',
+              background: '#ffffff',
               color: '#111111',
             }}
+          />
+        )}
+
+        {(localError || content.error) && (
+          <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
+        )}
+        {hideCandidate && (
+          <Box
+            direction="Column"
+            gap="200"
+            style={{
+              flexShrink: 0,
+              padding: 12,
+              border: '1px solid #922536',
+              borderRadius: 8,
+            }}
           >
+            <Text>
+              {hideCandidate.name} aus „Bisherige“ entfernen? Frühere Anforderungen bleiben
+              dokumentiert.
+            </Text>
+            <Box gap="200" justifyContent="End">
+              <Button
+                variant="Secondary"
+                disabled={sending}
+                onClick={() => setHideCandidate(undefined)}
+              >
+                Abbrechen
+              </Button>
+              <Button
+                variant="Secondary"
+                disabled={sending}
+                onClick={async () => {
+                  if (await sendAction('hide_previous', { medication_id: hideCandidate.id }))
+                    setHideCandidate(undefined);
+                }}
+              >
+                Entfernen
+              </Button>
+            </Box>
+          </Box>
+        )}
+        {notice && (
+          <Box
+            gap="200"
+            alignItems="Center"
+            style={{ padding: 10, border: '1px solid #6b7280', borderRadius: 8 }}
+          >
+            <Text
+              style={{
+                flex: 1,
+                color: notice === MAX_PACKAGES_NOTICE ? '#922536' : undefined,
+                fontWeight: notice === MAX_PACKAGES_NOTICE ? 700 : undefined,
+              }}
+            >
+              {notice}
+            </Text>
+            <Button
+              variant="Secondary"
+              disabled={sending}
+              onClick={() => setNotice(undefined)}
+              style={{ backgroundColor: '#ffffff', color: '#111111' }}
+            >
+              OK
+            </Button>
+          </Box>
+        )}
+
+        <Box
+          direction="Column"
+          gap="300"
+          style={{
+            overflowY: 'auto',
+            scrollbarGutter: 'stable',
+            maxHeight: activeList === 'previous' ? 320 : undefined,
+            flex: inline ? 'none' : '1 1 auto',
+            minHeight: 0,
+            paddingRight: 2,
+          }}
+        >
+          {activeList === 'previous' && (
+            <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
+              <Text size="L400">Bisher angeforderte Medikamente</Text>
+              <Text>Tippen Sie ein Medikament an, um es auszuwählen.</Text>
+              {previous.length === 0 && <Text>Noch keine bisherigen Medikamente vorhanden.</Text>}
+              {previous
+                .filter((item) => !selectedIds.has(item.id))
+                .map((item) => (
+                  <Box key={item.id} gap="100" alignItems="Center" style={{ flexShrink: 0 }}>
+                    <Button
+                      variant="Secondary"
+                      disabled={sending}
+                      onClick={() => addMedication(item, 'previous')}
+                      style={{
+                        flex: '1 1 0',
+                        minWidth: 0,
+                        justifyContent: 'flex-start',
+                        flexShrink: 0,
+                        minHeight: 74,
+                        height: 'auto',
+                        padding: '12px',
+                        lineHeight: '20px',
+                        whiteSpace: 'normal',
+                        textAlign: 'left',
+                        overflowWrap: 'anywhere',
+                        backgroundColor: '#ffffff',
+                        color: '#111111',
+                        borderColor: '#8b8b8b',
+                      }}
+                    >
+                      {renderMedicationButtonContent(
+                        item,
+                        `· zuletzt ${formatDate(item.last_requested_at)}`
+                      )}
+                    </Button>
+                    <Button
+                      variant="Secondary"
+                      disabled={sending}
+                      aria-label={`${item.name} aus Bisherige entfernen`}
+                      title="Aus Bisherige entfernen"
+                      onClick={() => setHideCandidate(item)}
+                      style={{ minWidth: 44, backgroundColor: '#ffffff', color: '#111111' }}
+                    >
+                      <Icon size="50" src={Icons.Delete} />
+                    </Button>
+                  </Box>
+                ))}
+              {hiddenPrevious.length > 0 && (
+                <Button
+                  variant="Secondary"
+                  onClick={() => setShowHidden((value) => !value)}
+                  style={{ backgroundColor: '#ffffff', color: '#111111' }}
+                >
+                  {showHidden
+                    ? 'Ausgeblendete schließen'
+                    : `Ausgeblendete anzeigen (${hiddenPrevious.length})`}
+                </Button>
+              )}
+              {showHidden &&
+                hiddenPrevious.map((item) => (
+                  <Button
+                    key={item.id}
+                    variant="Secondary"
+                    disabled={sending}
+                    onClick={() => sendAction('unhide_previous', { medication_id: item.id })}
+                    style={{
+                      flexShrink: 0,
+                      minHeight: 44,
+                      height: 'auto',
+                      padding: '10px 12px',
+                      lineHeight: 1.35,
+                      backgroundColor: '#ffffff',
+                      color: '#111111',
+                      textAlign: 'left',
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {item.name} wieder anzeigen
+                  </Button>
+                ))}
+            </Box>
+          )}
+
+          {activeList === 'search' && (
+            <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
+              <Text size="L400">Suchergebnisse</Text>
+              {query.trim().length < 2 && <Text>Geben Sie mindestens zwei Zeichen ein.</Text>}
+              {query.trim().length >= 2 && results.length === 0 && !sending && (
+                <Text>Kein passendes Medikament gefunden.</Text>
+              )}
+              {results
+                .filter((item) => !selectedIds.has(item.id))
+                .map((item) => (
+                  <Button
+                    key={item.id}
+                    variant="Secondary"
+                    disabled={sending}
+                    onClick={() => addMedication(item, 'search')}
+                    style={{
+                      justifyContent: 'flex-start',
+                      flexShrink: 0,
+                      minHeight: 74,
+                      height: 'auto',
+                      padding: '12px',
+                      lineHeight: '20px',
+                      textAlign: 'left',
+                      whiteSpace: 'normal',
+                      overflowWrap: 'anywhere',
+                      backgroundColor: '#ffffff',
+                      color: '#111111',
+                      borderColor: '#8b8b8b',
+                    }}
+                  >
+                    {renderMedicationButtonContent(item, 'hinzufügen')}
+                  </Button>
+                ))}
+            </Box>
+          )}
+
+          {activeList === 'selected' && (
             <Box
               direction="Column"
-              gap="300"
+              gap="100"
               style={{
-                padding: 20,
-                height: '100%',
-                minHeight: 0,
-                boxSizing: 'border-box',
+                flex: '0 0 auto',
+                padding: 12,
+                border: '2px solid #1e7f93',
+                borderRadius: 10,
                 backgroundColor: '#ffffff',
                 color: '#111111',
               }}
             >
-              <Box direction="Column" gap="100" style={{ flexShrink: 0 }}>
-                <Text id="medication-dialog-title" size="H4">
-                  Medikamente auswählen
-                </Text>
-              </Box>
-
-              <Box gap="100" style={{ flexWrap: 'wrap', flexShrink: 0 }}>
-                <Button
-                  style={tabStyle(activeList === 'previous')}
-                  onClick={() => setActiveList('previous')}
-                >
-                  Bisherige ({previous.length})
-                </Button>
-                <Button
-                  style={tabStyle(activeList === 'search')}
-                  onClick={() => setActiveList('search')}
-                >
-                  Neu suchen
-                </Button>
-                <Button
-                  style={tabStyle(activeList === 'selected')}
-                  onClick={() => setActiveList('selected')}
-                >
-                  Ausgewählt ({selected.length})
-                </Button>
-              </Box>
-
-              {activeList === 'search' && (
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(evt: ChangeEvent<HTMLInputElement>) =>
-                    setQuery(evt.currentTarget.value)
-                  }
-                  placeholder="Medikament suchen"
-                  autoComplete="off"
-                  autoFocus
-                  style={{
-                    width: '100%',
-                    minHeight: 44,
-                    border: '2px solid rgba(127, 127, 127, 0.55)',
-                    borderRadius: 8,
-                    padding: '8px 12px',
-                    font: 'inherit',
-                    background: '#ffffff',
-                    color: '#111111',
-                  }}
-                />
-              )}
-
-              {(localError || content.error) && (
-                <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
-              )}
-              {hideCandidate && (
-                <Box
-                  direction="Column"
-                  gap="200"
-                  style={{
-                    flexShrink: 0,
-                    padding: 12,
-                    border: '1px solid #922536',
-                    borderRadius: 8,
-                  }}
-                >
-                  <Text>
-                    {hideCandidate.name} aus „Bisherige“ entfernen? Frühere Anforderungen bleiben
-                    dokumentiert.
-                  </Text>
-                  <Box gap="200" justifyContent="End">
-                    <Button
-                      variant="Secondary"
-                      disabled={sending}
-                      onClick={() => setHideCandidate(undefined)}
-                    >
-                      Abbrechen
-                    </Button>
-                    <Button
-                      variant="Secondary"
-                      disabled={sending}
-                      onClick={async () => {
-                        if (await sendAction('hide_previous', { medication_id: hideCandidate.id }))
-                          setHideCandidate(undefined);
-                      }}
-                    >
-                      Entfernen
-                    </Button>
-                  </Box>
-                </Box>
-              )}
-              {notice && (
-                <Box
-                  gap="200"
-                  alignItems="Center"
-                  style={{ padding: 10, border: '1px solid #6b7280', borderRadius: 8 }}
-                >
-                  <Text
-                    style={{
-                      flex: 1,
-                      color: notice === MAX_PACKAGES_NOTICE ? '#922536' : undefined,
-                      fontWeight: notice === MAX_PACKAGES_NOTICE ? 700 : undefined,
-                    }}
-                  >
-                    {notice}
-                  </Text>
-                  <Button
-                    variant="Secondary"
-                    disabled={sending}
-                    onClick={() => setNotice(undefined)}
-                    style={{ backgroundColor: '#ffffff', color: '#111111' }}
-                  >
-                    OK
-                  </Button>
-                </Box>
-              )}
-
-              <Box
-                direction="Column"
-                gap="300"
-                style={{
-                  overflowY: 'auto',
-                  scrollbarGutter: 'stable',
-                  maxHeight: activeList === 'previous' ? 320 : undefined,
-                  flex: '1 1 auto',
-                  minHeight: 0,
-                  paddingRight: 2,
-                }}
-              >
-                {activeList === 'previous' && (
-                  <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
-                    <Text size="L400">Bisher angeforderte Medikamente</Text>
-                    <Text>Tippen Sie ein Medikament an, um es auszuwählen.</Text>
-                    {previous.length === 0 && (
-                      <Text>Noch keine bisherigen Medikamente vorhanden.</Text>
-                    )}
-                    {previous
-                      .filter((item) => !selectedIds.has(item.id))
-                      .map((item) => (
-                        <Box key={item.id} gap="100" alignItems="Center" style={{ flexShrink: 0 }}>
-                          <Button
-                            variant="Secondary"
-                            disabled={sending}
-                            onClick={() => addMedication(item, 'previous')}
-                            style={{
-                              flex: '1 1 0',
-                              minWidth: 0,
-                              justifyContent: 'flex-start',
-                              flexShrink: 0,
-                              minHeight: 74,
-                              height: 'auto',
-                              padding: '12px',
-                              lineHeight: '20px',
-                              whiteSpace: 'normal',
-                              textAlign: 'left',
-                              overflowWrap: 'anywhere',
-                              backgroundColor: '#ffffff',
-                              color: '#111111',
-                              borderColor: '#8b8b8b',
-                            }}
-                          >
-                            {renderMedicationButtonContent(
-                              item,
-                              `· zuletzt ${formatDate(item.last_requested_at)}`
-                            )}
-                          </Button>
-                          <Button
-                            variant="Secondary"
-                            disabled={sending}
-                            aria-label={`${item.name} aus Bisherige entfernen`}
-                            title="Aus Bisherige entfernen"
-                            onClick={() => setHideCandidate(item)}
-                            style={{ minWidth: 44, backgroundColor: '#ffffff', color: '#111111' }}
-                          >
-                            <Icon size="50" src={Icons.Delete} />
-                          </Button>
-                        </Box>
-                      ))}
-                    {hiddenPrevious.length > 0 && (
-                      <Button
-                        variant="Secondary"
-                        onClick={() => setShowHidden((value) => !value)}
-                        style={{ backgroundColor: '#ffffff', color: '#111111' }}
-                      >
-                        {showHidden
-                          ? 'Ausgeblendete schließen'
-                          : `Ausgeblendete anzeigen (${hiddenPrevious.length})`}
-                      </Button>
-                    )}
-                    {showHidden &&
-                      hiddenPrevious.map((item) => (
-                        <Button
-                          key={item.id}
-                          variant="Secondary"
-                          disabled={sending}
-                          onClick={() => sendAction('unhide_previous', { medication_id: item.id })}
-                          style={{
-                            flexShrink: 0,
-                            minHeight: 44,
-                            height: 'auto',
-                            padding: '10px 12px',
-                            lineHeight: 1.35,
-                            backgroundColor: '#ffffff',
-                            color: '#111111',
-                            textAlign: 'left',
-                            whiteSpace: 'normal',
-                            overflowWrap: 'anywhere',
-                          }}
-                        >
-                          {item.name} wieder anzeigen
-                        </Button>
-                      ))}
-                  </Box>
-                )}
-
-                {activeList === 'search' && (
-                  <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
-                    <Text size="L400">Suchergebnisse</Text>
-                    {query.trim().length < 2 && <Text>Geben Sie mindestens zwei Zeichen ein.</Text>}
-                    {query.trim().length >= 2 && results.length === 0 && !sending && (
-                      <Text>Kein passendes Medikament gefunden.</Text>
-                    )}
-                    {results
-                      .filter((item) => !selectedIds.has(item.id))
-                      .map((item) => (
-                        <Button
-                          key={item.id}
-                          variant="Secondary"
-                          disabled={sending}
-                          onClick={() => addMedication(item, 'search')}
-                          style={{
-                            justifyContent: 'flex-start',
-                            flexShrink: 0,
-                            minHeight: 74,
-                            height: 'auto',
-                            padding: '12px',
-                            lineHeight: '20px',
-                            textAlign: 'left',
-                            whiteSpace: 'normal',
-                            overflowWrap: 'anywhere',
-                            backgroundColor: '#ffffff',
-                            color: '#111111',
-                            borderColor: '#8b8b8b',
-                          }}
-                        >
-                          {renderMedicationButtonContent(item, 'hinzufügen')}
-                        </Button>
-                      ))}
-                  </Box>
-                )}
-
-                {activeList === 'selected' && (
-                  <Box
-                    direction="Column"
-                    gap="100"
-                    style={{
-                      flex: '0 0 auto',
-                      padding: 12,
-                      border: '2px solid #1e7f93',
-                      borderRadius: 10,
-                      backgroundColor: '#ffffff',
-                      color: '#111111',
-                    }}
-                  >
-                    <Text size="L400">Anforderungsliste</Text>
-                    {selected.length === 0 && <Text>Noch kein Medikament ausgewählt.</Text>}
-                    {selected.map((item) => renderSelectedItem(item))}
-                  </Box>
-                )}
-              </Box>
-
-              {activeList !== 'selected' && selected.length > 0 && (
-                <Box
-                  direction="Column"
-                  gap="100"
-                  style={{
-                    flex: '0 1 auto',
-                    maxHeight: '22vh',
-                    overflowY: 'auto',
-                    padding: 12,
-                    border: '2px solid #1e7f93',
-                    borderRadius: 10,
-                    backgroundColor: '#ffffff',
-                    color: '#111111',
-                  }}
-                >
-                  <Text size="L400">Ausgewählte Medikamente ({selected.length})</Text>
-                  {selected.map((item) => renderSelectedItem(item))}
-                </Box>
-              )}
-
-              <Box direction="Column" gap="200" style={{ flex: '0 0 auto' }}>
-                <Text size="T200">
-                  Ihre Medikamentenauswahl ist vollständig? Im Chat geht es mit der Zusammenfassung
-                  und gegebenenfalls einer Rückfrage weiter.
-                </Text>
-                <Button
-                  variant="Primary"
-                  disabled={sending || selected.length === 0}
-                  onClick={() => void submitSelection()}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    border: '2px solid #1e7f93',
-                    borderRadius: 8,
-                    color: '#111111',
-                  }}
-                >
-                  {submitting ? 'Auswahl wird übernommen …' : 'Bestellung im Chat abschließen'}
-                </Button>
-                <Button
-                  variant="Secondary"
-                  disabled={sending}
-                  onClick={() => sendAction('cancel')}
-                  style={{
-                    width: '100%',
-                    minHeight: 48,
-                    backgroundColor: '#ffffff',
-                    color: '#111111',
-                    border: '2px solid #6f6f6f',
-                    borderRadius: 8,
-                  }}
-                >
-                  Abbrechen
-                </Button>
-              </Box>
+              <Text size="L400">Anforderungsliste</Text>
+              {selected.length === 0 && <Text>Noch kein Medikament ausgewählt.</Text>}
+              {selected.map((item) => renderSelectedItem(item))}
             </Box>
-          </Dialog>
-        </FocusTrap>
-      </OverlayCenter>
-    </Overlay>
+          )}
+        </Box>
+
+        {activeList !== 'selected' && selected.length > 0 && (
+          <Box
+            direction="Column"
+            gap="100"
+            style={{
+              flex: '0 1 auto',
+              maxHeight: '22vh',
+              overflowY: 'auto',
+              padding: 12,
+              border: '2px solid #1e7f93',
+              borderRadius: 10,
+              backgroundColor: '#ffffff',
+              color: '#111111',
+            }}
+          >
+            <Text size="L400">Ausgewählte Medikamente ({selected.length})</Text>
+            {selected.map((item) => renderSelectedItem(item))}
+          </Box>
+        )}
+
+        <Box direction="Column" gap="200" style={{ flex: '0 0 auto' }}>
+          <Text size="T200">
+            {inline
+              ? 'Bitte prüfen Sie die Medikamente und Packungsanzahl. Rückfragen erscheinen hier.'
+              : 'Ihre Medikamentenauswahl ist vollständig? Im Chat geht es mit der Zusammenfassung und gegebenenfalls einer Rückfrage weiter.'}
+          </Text>
+          <Button
+            variant="Primary"
+            disabled={sending || selected.length === 0}
+            onClick={() => {
+              if (inline && activeList !== 'selected') setActiveList('selected');
+              else void submitSelection();
+            }}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              border: '2px solid #1e7f93',
+              borderRadius: 8,
+              color: '#111111',
+            }}
+          >
+            {inline && activeList !== 'selected'
+              ? 'Anfrage prüfen'
+              : submitting
+              ? 'Auswahl wird übernommen …'
+              : inline
+              ? 'Auswahl bestätigen'
+              : 'Bestellung im Chat abschließen'}
+          </Button>
+          <Button
+            variant="Secondary"
+            disabled={sending}
+            onClick={() => sendAction('cancel')}
+            style={{
+              width: '100%',
+              minHeight: 48,
+              backgroundColor: '#ffffff',
+              color: '#111111',
+              border: '2px solid #6f6f6f',
+              borderRadius: 8,
+            }}
+          >
+            Abbrechen
+          </Button>
+        </Box>
+      </Box>
+    </MedicationFrame>
   );
 }

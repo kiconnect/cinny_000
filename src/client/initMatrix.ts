@@ -1,3 +1,4 @@
+import { webchat } from '../webchat';
 import { createClient, MatrixClient, IndexedDBStore, IndexedDBCryptoStore } from 'matrix-js-sdk';
 
 import { cryptoCallbacks } from './secretStorageKeys';
@@ -12,13 +13,13 @@ type Session = {
 };
 
 export const initClient = async (session: Session): Promise<MatrixClient> => {
-  const indexedDBStore = new IndexedDBStore({
+  const indexedDBStore = webchat ? undefined : new IndexedDBStore({
     indexedDB: global.indexedDB,
     localStorage: global.localStorage,
     dbName: 'web-sync-store',
   });
 
-  const legacyCryptoStore = new IndexedDBCryptoStore(global.indexedDB, 'crypto-store');
+  const legacyCryptoStore = webchat ? undefined : new IndexedDBCryptoStore(global.indexedDB, 'crypto-store');
 
   const mx = createClient({
     baseUrl: session.baseUrl,
@@ -32,8 +33,8 @@ export const initClient = async (session: Session): Promise<MatrixClient> => {
     verificationMethods: ['m.sas.v1'],
   });
 
-  await indexedDBStore.startup();
-  await mx.initRustCrypto();
+  await indexedDBStore?.startup();
+  await mx.initRustCrypto(webchat ? { useIndexedDB: false } : undefined);
 
   mx.setMaxListeners(50);
 
