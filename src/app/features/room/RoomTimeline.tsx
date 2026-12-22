@@ -226,6 +226,7 @@ export const getEventIdAbsoluteIndex = (
 };
 
 type RoomTimelineProps = {
+  since?: number;
   room: Room;
   eventId?: string;
   roomInputRef: RefObject<HTMLElement>;
@@ -432,7 +433,7 @@ const getRoomUnreadInfo = (room: Room, scrollTo = false) => {
   };
 };
 
-export function RoomTimeline({ room, eventId, roomInputRef, editor }: RoomTimelineProps) {
+export function RoomTimeline({ room, since=0, eventId, roomInputRef, editor }: RoomTimelineProps) {
   const mx = useMatrixClient();
   const { accountType } = useKiconnectLock();
   const useAuthentication = useMediaAuthentication();
@@ -1646,7 +1647,7 @@ export function RoomTimeline({ room, eventId, roomInputRef, editor }: RoomTimeli
     const mEvent = getTimelineEvent(eventTimeline, getTimelineRelativeIndex(item, baseIndex));
     const mEventId = mEvent?.getId();
 
-    if (!mEvent || !mEventId) return null;
+    if (!mEvent || !mEventId || mEvent.getTs()<since) return null;
 
     const eventSender = mEvent.getSender();
     if (eventSender && ignoredUsersSet.has(eventSender)) {

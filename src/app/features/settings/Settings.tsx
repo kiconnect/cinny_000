@@ -1,3 +1,4 @@
+import { webchat, webLogout } from '../../../webchat';
 import React, { useMemo, useState } from 'react';
 import {
   Avatar,
@@ -190,9 +191,9 @@ export function Settings({ initialPage, requestClose }: SettingsProps) {
                         fill="None"
                         radii="Pill"
                         before={<Icon src={Icons.Power} size="100" />}
-                        onClick={() => setLogout(true)}
+                        onClick={webchat ? webLogout : () => setLogout(true)}
                       >
-                        <Text size="B400">Logout</Text>
+                        <Text size="B400">{webchat ? 'Abmelden' : 'Logout'}</Text>
                       </Button>
                       {logout && (
                         <Overlay open backdrop={<OverlayBackdrop />}>

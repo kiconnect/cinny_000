@@ -36,7 +36,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Register Service Worker
-if ('serviceWorker' in navigator) {
+import { webchat } from './webchat';
+if (!webchat && 'serviceWorker' in navigator) {
   const swUrl =
     import.meta.env.DEV
       ? `/dev-sw.js?dev-sw`

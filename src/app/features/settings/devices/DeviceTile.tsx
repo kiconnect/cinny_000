@@ -1,3 +1,4 @@
+import { webchat, webLogout } from '../../../../webchat';
 import React, { FormEventHandler, ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   Box,
@@ -202,8 +203,8 @@ export function DeviceLogoutBtn() {
 
   return (
     <>
-      <Chip variant="Secondary" fill="Soft" radii="Pill" onClick={() => setPrompt(true)}>
-        <Text size="B300">Logout</Text>
+      <Chip variant="Secondary" fill="Soft" radii="Pill" onClick={webchat ? webLogout : () => setPrompt(true)}>
+        <Text size="B300">{webchat ? 'Abmelden' : 'Logout'}</Text>
       </Chip>
       {prompt && (
         <Overlay open backdrop={<OverlayBackdrop />}>

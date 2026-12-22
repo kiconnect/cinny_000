@@ -1,15 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FocusTrap from 'focus-trap-react';
-import {
-  Box,
-  Button,
-  Dialog,
-  Overlay,
-  OverlayBackdrop,
-  OverlayCenter,
-  Text,
-  config,
-} from 'folds';
+import { Box, Button, Dialog, Overlay, OverlayBackdrop, OverlayCenter, Text, config } from 'folds';
 import { EventType } from 'matrix-js-sdk';
 import { ReactEditor } from 'slate-react';
 import { isKeyHotkey } from 'is-hotkey';
@@ -23,6 +14,8 @@ import { RoomTimeline } from './RoomTimeline';
 import { RoomViewTyping } from './RoomViewTyping';
 import { RoomTombstone } from './RoomTombstone';
 import { RoomInput } from './RoomInput';
+import { webchat } from '../../../webchat';
+import { useWebchatViews } from './WebchatViews';
 import { MedicationDialogView } from './MedicationDialog';
 import { RoomViewFollowing, RoomViewFollowingPlaceholder } from './RoomViewFollowing';
 import { Page } from '../../components/page';
@@ -85,14 +78,12 @@ export function RoomView({ eventId }: { eventId?: string }) {
   const mx = useMatrixClient();
 
   const tombstoneEvent = useStateEvent(room, StateEvent.RoomTombstone);
-  const consentEvent = useStateEvent(
-    room,
-    'io.kiconnect.consent.current' as StateEvent
-  );
+  const consentEvent = useStateEvent(room, 'io.kiconnect.consent.current' as StateEvent);
   const ownPatientRoom = isPatientRoom(room) && getRoomOwner(room) === mx.getUserId();
   const currentUserId = mx.getUserId();
   const accountType = currentUserId ? readAccountType(currentUserId) : 'unknown';
-  const isTeamAccount = accountType === 'team' || currentUserId?.startsWith('@z') || currentUserId?.startsWith('@bot');
+  const isTeamAccount =
+    accountType === 'team' || currentUserId?.startsWith('@z') || currentUserId?.startsWith('@bot');
   const patientCanAnswerEmergency = ownPatientRoom || (isPatientRoom(room) && !isTeamAccount);
   const consentContent = consentEvent?.getContent();
   const ownConsent = consentContent?.matrix_user_id === mx.getUserId() ? consentContent : undefined;
@@ -117,6 +108,13 @@ export function RoomView({ eventId }: { eventId?: string }) {
     emergencyDialogEvent?.getContent()?.status === 'pending' &&
     !emergencyReplySubmitted;
 
+  const split =
+    webchat &&
+    ownPatientRoom &&
+    consentAccepted &&
+    !tombstoneEvent &&
+    (!emergencyDialogPending || intakeDialogStage === 'request_type');
+  const views = useWebchatViews(room, split, emergencyDialogPending);
   const sendEmergencyReply = async (isEmergency: boolean) => {
     if (emergencyReplyInFlightRef.current) return;
     emergencyReplyInFlightRef.current = true;
@@ -145,6 +143,10 @@ export function RoomView({ eventId }: { eventId?: string }) {
   const sendRequestTypeReply = async (requestType: 'prescription' | 'other') => {
     if (emergencyReplyInFlightRef.current) return;
     emergencyReplyInFlightRef.current = true;
+    if (split) {
+      if (requestType === 'prescription') views.startOrder();
+      else views.showRx(false);
+    }
     setSendingEmergencyReply(true);
     setEmergencyReplySubmitted(true);
     setEmergencyReplyError(undefined);
@@ -190,7 +192,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
     window,
     useCallback(
       (evt) => {
-        if (editableActiveElement() || consentBlocksInput) return;
+        if (views.ordering || editableActiveElement() || consentBlocksInput) return;
         const portalContainer = document.getElementById('portalContainer');
         if (portalContainer && portalContainer.children.length > 0) {
           return;
@@ -199,13 +201,21 @@ export function RoomView({ eventId }: { eventId?: string }) {
           ReactEditor.focus(editor);
         }
       },
-      [editor, consentBlocksInput]
+      [editor, consentBlocksInput, views.ordering]
     )
   );
 
   return (
     <Page ref={roomViewRef}>
-      <MedicationDialogView room={room} />
+      {views.controls}
+      {split ? (
+        <div className="wc-sheet" hidden={!views.ordering}>
+          {views.pending && <MedicationDialogView inline room={room} />}
+          {views.body}
+        </div>
+      ) : (
+        !webchat && <MedicationDialogView room={room} />
+      )}
       {emergencyDialogPending && (
         <Overlay open backdrop={<OverlayBackdrop />}>
           <OverlayCenter>
@@ -255,7 +265,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
                             whiteSpace: 'normal',
                           }}
                         >
-                          Rezept / Medikamente nachbestellen
+                          {split ? 'Medikamentenbestellung' : 'Rezept / Medikamente nachbestellen'}
                         </Button>
                         <Button
                           variant="Secondary"
@@ -277,7 +287,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
                             lineHeight: 1.35,
                           }}
                         >
-                          Anderes Anliegen
+                          {split ? 'Chat' : 'Anderes Anliegen'}
                           <br />
                           <small>
                             Termin, medizinisches Problem, Überweisung, Arztkonsultation im Chat …
@@ -332,8 +342,9 @@ export function RoomView({ eventId }: { eventId?: string }) {
           </OverlayCenter>
         </Overlay>
       )}
-      <Box grow="Yes" direction="Column">
+      <Box style={views.ordering ? { display: 'none' } : undefined} grow="Yes" direction="Column">
         <RoomTimeline
+          since={eventId ? 0 : views.since}
           key={roomId}
           room={room}
           eventId={eventId}
@@ -342,7 +353,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
         />
         <RoomViewTyping room={room} />
       </Box>
-      <Box shrink="No" direction="Column">
+      <Box style={views.ordering ? { display: 'none' } : undefined} shrink="No" direction="Column">
         <div style={{ padding: `0 ${config.space.S400}` }}>
           {tombstoneEvent ? (
             <RoomTombstone
