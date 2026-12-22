@@ -33,6 +33,11 @@ import { About } from './about';
 import { UseStateProvider } from '../../components/UseStateProvider';
 import { stopPropagation } from '../../utils/keyboard';
 import { LogoutDialog } from '../../components/LogoutDialog';
+import {
+  AccountDeletionDialog,
+  useAccountDeletionRequested,
+} from '../../kiconnect/account/AccountDeletionDialog';
+import { readAccountType } from '../../kiconnect/logic/accountType';
 
 export enum SettingsPages {
   GeneralPage,
@@ -112,6 +117,9 @@ export function Settings({ initialPage, requestClose }: SettingsProps) {
     return screenSize === ScreenSize.Mobile ? undefined : SettingsPages.GeneralPage;
   });
   const menuItems = useSettingsMenuItems();
+  // „Konto löschen“ gibt es für Patienten; Teamkonten verwaltet die Ordination.
+  const canRequestDeletion = readAccountType(userId) !== 'team';
+  const deletionRequested = useAccountDeletionRequested();
 
   const handlePageRequestClose = () => {
     if (screenSize === ScreenSize.Mobile) {
@@ -204,6 +212,41 @@ export function Settings({ initialPage, requestClose }: SettingsProps) {
                     </>
                   )}
                 </UseStateProvider>
+                {canRequestDeletion && (
+                  <UseStateProvider initial={false}>
+                    {(deletion, setDeletion) => (
+                      <>
+                        <Button
+                          size="300"
+                          variant="Critical"
+                          fill="None"
+                          radii="Pill"
+                          before={<Icon src={Icons.Delete} size="100" />}
+                          onClick={() => setDeletion(true)}
+                        >
+                          <Text size="B400">
+                            {deletionRequested ? 'Löschung beantragt' : 'Konto löschen'}
+                          </Text>
+                        </Button>
+                        {deletion && (
+                          <Overlay open backdrop={<OverlayBackdrop />}>
+                            <OverlayCenter>
+                              <FocusTrap
+                                focusTrapOptions={{
+                                  onDeactivate: () => setDeletion(false),
+                                  clickOutsideDeactivates: true,
+                                  escapeDeactivates: stopPropagation,
+                                }}
+                              >
+                                <AccountDeletionDialog handleClose={() => setDeletion(false)} />
+                              </FocusTrap>
+                            </OverlayCenter>
+                          </Overlay>
+                        )}
+                      </>
+                    )}
+                  </UseStateProvider>
+                )}
               </Box>
             </Box>
           </PageNav>
