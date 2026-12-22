@@ -15,6 +15,7 @@ import { RoomViewTyping } from './RoomViewTyping';
 import { RoomTombstone } from './RoomTombstone';
 import { RoomInput } from './RoomInput';
 import { webchat } from '../../../webchat';
+import { isNativeApp } from '../../kiconnect/native/nativeApp';
 import { useWebchatViews } from './WebchatViews';
 import { MedicationDialogView } from './MedicationDialog';
 import { RoomViewFollowing, RoomViewFollowingPlaceholder } from './RoomViewFollowing';
@@ -108,8 +109,9 @@ export function RoomView({ eventId }: { eventId?: string }) {
     emergencyDialogEvent?.getContent()?.status === 'pending' &&
     !emergencyReplySubmitted;
 
+  // Chat und Rezeptanforderung als getrennte Ansichten: im SMS-Webchat und in der App.
   const split =
-    webchat &&
+    (webchat || isNativeApp()) &&
     ownPatientRoom &&
     consentAccepted &&
     !tombstoneEvent &&
@@ -210,7 +212,9 @@ export function RoomView({ eventId }: { eventId?: string }) {
       {views.controls}
       {split ? (
         <div className="wc-sheet" hidden={!views.ordering}>
-          {views.pending && <MedicationDialogView inline room={room} />}
+          {views.pending && (
+            <MedicationDialogView inline room={room} onCancel={() => views.showRx(false)} />
+          )}
           {views.body}
         </div>
       ) : (
@@ -238,9 +242,9 @@ export function RoomView({ eventId }: { eventId?: string }) {
                     <>
                       <Box direction="Column" gap="200">
                         <Text id="intake-dialog-title" size="H4">
-                          Ich brauche:
+                          {split ? 'Wie können wir Ihnen helfen?' : 'Ich brauche:'}
                         </Text>
-                        <Text>Bitte wählen Sie aus, worum es geht.</Text>
+                        {!split && <Text>Bitte wählen Sie aus, worum es geht.</Text>}
                       </Box>
                       {emergencyReplyError && (
                         <Text style={{ color: '#922536' }}>{emergencyReplyError}</Text>
@@ -265,7 +269,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
                             whiteSpace: 'normal',
                           }}
                         >
-                          {split ? 'Medikamentenbestellung' : 'Rezept / Medikamente nachbestellen'}
+                          {split ? 'Rezeptanforderung' : 'Rezept / Medikamente nachbestellen'}
                         </Button>
                         <Button
                           variant="Secondary"
@@ -273,7 +277,7 @@ export function RoomView({ eventId }: { eventId?: string }) {
                           disabled={sendingEmergencyReply}
                           style={{
                             width: '100%',
-                            minHeight: 78,
+                            minHeight: split ? 58 : 78,
                             height: 'auto',
                             display: 'block',
                             flexShrink: 0,
@@ -287,11 +291,18 @@ export function RoomView({ eventId }: { eventId?: string }) {
                             lineHeight: 1.35,
                           }}
                         >
-                          {split ? 'Chat' : 'Anderes Anliegen'}
-                          <br />
-                          <small>
-                            Termin, medizinisches Problem, Überweisung, Arztkonsultation im Chat …
-                          </small>
+                          {split ? (
+                            'Chat mit der Ordination'
+                          ) : (
+                            <>
+                              Anderes Anliegen
+                              <br />
+                              <small>
+                                Termin, medizinisches Problem, Überweisung, Arztkonsultation im Chat
+                                …
+                              </small>
+                            </>
+                          )}
                         </Button>
                       </Box>
                     </>

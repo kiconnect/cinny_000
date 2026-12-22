@@ -6,7 +6,9 @@ import { StateEvent } from '../../../types/matrix/room';
 import './WebchatViews.css';
 
 type Room = ReturnType<typeof useRoom>;
-const botId = '@bot-100001:dev.kiconnect.at';
+// Der Bot der jeweiligen Ordination; nicht auf eine einzelne Ordination festgelegt.
+const isBot = (userId: string | null | undefined): boolean =>
+  typeof userId === 'string' && userId.startsWith('@bot-');
 const prior = 'Wurden diese Medikamente bereits früher von unserer Ordination verordnet?';
 const forwarded =
   'Das Team wurde über Ihr Anliegen informiert. Wir melden uns bei Ihnen, sobald Ihr Fall bearbeitet worden ist.';
@@ -22,7 +24,7 @@ function recent(room: Room) {
     const body = String(event.getContent().body ?? '').trim();
     if (!last && body) {
       last = event.getId() ?? 'local';
-      if (event.getSender() === botId) answer = body;
+      if (isBot(event.getSender())) answer = body;
     }
     if (
       event.getSender() === room.client.getUserId() &&
@@ -40,7 +42,7 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
   const caseEvent = useStateEvent(room, 'io.kiconnect.case' as StateEvent);
   const roles = Object.values(caseEvent?.getContent()?.roles ?? {}) as { state?: string }[];
   const activeCase =
-    caseEvent?.getSender() === botId &&
+    isBot(caseEvent?.getSender()) &&
     roles.some((role) => ['open', 'pending', 'waiting'].includes(role?.state ?? ''));
   const closedCase = roles.length > 0 && roles.every((role) => role?.state === 'done');
   const state = event?.getContent() ?? {};
@@ -49,7 +51,7 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
     state.status === 'pending' &&
     [1, 2].includes(state.protocol) &&
     !!state.session_id &&
-    event?.getSender() === botId;
+    isBot(event?.getSender());
   const [rx, showRx] = useState(pending);
   const [history, showHistory] = useState(false);
   const [feed, setFeed] = useState(() =>
@@ -71,7 +73,7 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
     };
   }, [room, enabled]);
   useEffect(() => {
-    if (pending) showRx(true);
+    // Only the patient chooses a tab. A delayed Matrix update must not move focus.
     if (pending || choosing) {
       setWait(false);
       setError('');
@@ -86,14 +88,22 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
     }, 20000);
     return () => window.clearTimeout(t);
   }, [wait]);
-  const ask = async (body: string) => {
+  const ask = async (body?: string) => {
     if (wait || submitting || !enabled || pending || choosing) return;
     setSubmitting(true);
     setError('');
     setWait(true);
     setLastAction(feed.last);
     try {
-      await room.client.sendEvent(room.roomId, 'm.room.message', { msgtype: 'm.text', body });
+      if (body === undefined) {
+        await room.client.sendEvent(room.roomId, 'io.kiconnect.medication_action', {
+          protocol: 1,
+          session_id: '',
+          action: 'open_web',
+        });
+      } else {
+        await room.client.sendEvent(room.roomId, 'm.room.message', { msgtype: 'm.text', body });
+      }
     } catch {
       setWait(false);
       setLastAction('');
@@ -216,13 +226,13 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
                 className="wc-action"
                 type="button"
                 disabled={submitting}
-                onClick={() => ask('Ich möchte ein Rezept anfordern.')}
+                onClick={() => ask()}
               >
                 Rezept anfordern
               </button>
               <p>
-                Ist ein anderes Anliegen offen, prüfen Sie bitte zuerst den Chat. Ein laufender
-                Vorgang wird nicht automatisch zurückgesetzt.
+                Ist ein anderes Anliegen offen, prüfen Sie bitte zuerst den Chat. Ein Wechsel zum
+                Chat behält Ihre Auswahl. „Abbrechen“ verwirft sie.
               </p>
             </>
           )}
