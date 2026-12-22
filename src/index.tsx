@@ -18,8 +18,11 @@ import './app/i18n';
 import { pushSessionToSW } from './sw-session';
 import { getFallbackSession } from './app/state/sessions';
 import { handleTeamColdStart } from './app/kiconnect/logic/teamColdStart';
+import { initNativeApp } from './app/kiconnect/native/nativeApp';
 
 document.body.classList.add(configClass, varsClass);
+
+initNativeApp();
 
 const clearAppBadge = () => {
   if ('clearAppBadge' in navigator) {

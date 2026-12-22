@@ -83,6 +83,12 @@ export const deploymentFromEnv = (env) => {
   }
 
   const profile = PROFILES[deployment];
+  // KICONNECT_TARGET=app baut die Fassung für die App (Capacitor): eigener Ausgabeordner und
+  // Adressen mit „#“, weil die eingepackte Seite keine Server-Umleitung auf index.html kennt.
+  const appTarget =
+    String(env.KICONNECT_TARGET ?? process.env.KICONNECT_TARGET ?? '')
+      .trim()
+      .toLowerCase() === 'app';
   const hostname = required(env, 'KICONNECT_PUBLIC_HOSTNAME').toLowerCase();
   const matrixServer = required(env, 'KICONNECT_MATRIX_SERVER').toLowerCase();
   const portalUrl = validUrl(env, 'KICONNECT_PORTAL_URL');
@@ -160,7 +166,7 @@ export const deploymentFromEnv = (env) => {
       servers: [],
     },
     hashRouter: {
-      enabled: false,
+      enabled: appTarget,
       basename: '/',
     },
   };
@@ -210,7 +216,8 @@ export const deploymentFromEnv = (env) => {
   return {
     deployment,
     isDev: deployment === 'dev',
-    outDir: `dist-${deployment}`,
+    outDir: appTarget ? `dist-app-${deployment}` : `dist-${deployment}`,
+    appTarget,
     hostname,
     clientConfig,
     manifest,

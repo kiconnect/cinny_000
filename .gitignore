@@ -7,6 +7,8 @@ experiment
 dist
 dist-dev
 dist-prod
+dist-app-dev
+dist-app-prod
 node_modules
 devAssets
 

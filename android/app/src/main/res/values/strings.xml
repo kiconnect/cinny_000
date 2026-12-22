@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KI-Connect</string>
+    <string name="title_activity_main">KI-Connect</string>
+    <string name="package_name">at.kiconnect.app</string>
+    <string name="custom_url_scheme">at.kiconnect.app</string>
+</resources>

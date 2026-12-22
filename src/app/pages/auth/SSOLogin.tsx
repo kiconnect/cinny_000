@@ -2,6 +2,11 @@ import { Avatar, AvatarImage, Box, Button, Text } from 'folds';
 import { IIdentityProvider, SSOAction, createClient } from 'matrix-js-sdk';
 import React, { useMemo } from 'react';
 import { useAutoDiscoveryInfo } from '../../hooks/useAutoDiscoveryInfo';
+import {
+  NATIVE_LOGIN_REDIRECT,
+  isNativeApp,
+  openNativeLogin,
+} from '../../kiconnect/native/nativeApp';
 
 type SSOLoginProps = {
   providers?: IIdentityProvider[];
@@ -14,8 +19,16 @@ export function SSOLogin({ providers, redirectUrl, action, saveScreenSpace }: SS
   const baseUrl = discovery['m.homeserver'].base_url;
   const mx = useMemo(() => createClient({ baseUrl }), [baseUrl]);
 
+  const nativeApp = isNativeApp();
   const getSSOIdUrl = (ssoId?: string): string =>
-    mx.getSsoLoginUrl(redirectUrl, 'sso', ssoId, action);
+    mx.getSsoLoginUrl(nativeApp ? NATIVE_LOGIN_REDIRECT : redirectUrl, 'sso', ssoId, action);
+
+  // In der App öffnet sich die Anmeldung im Browserfenster des Geräts (Passkey).
+  const handleLoginClick = (evt: React.MouseEvent, ssoId?: string) => {
+    if (!nativeApp) return;
+    evt.preventDefault();
+    openNativeLogin(getSSOIdUrl(ssoId)).catch(() => undefined);
+  };
 
   const withoutIcon = providers
     ? providers.find(
@@ -43,6 +56,7 @@ export function SSOLogin({ providers, redirectUrl, action, saveScreenSpace }: SS
                 key={id}
                 as="a"
                 href={getSSOIdUrl(id)}
+                onClick={(evt: React.MouseEvent) => handleLoginClick(evt, id)}
                 aria-label={buttonTitle}
                 size="300"
                 radii="300"
@@ -58,6 +72,7 @@ export function SSOLogin({ providers, redirectUrl, action, saveScreenSpace }: SS
               key={id}
               as="a"
               href={getSSOIdUrl(id)}
+                onClick={(evt: React.MouseEvent) => handleLoginClick(evt, id)}
               size="500"
               variant="Secondary"
               fill="Soft"
@@ -81,6 +96,7 @@ export function SSOLogin({ providers, redirectUrl, action, saveScreenSpace }: SS
           style={{ width: '100%' }}
           as="a"
           href={getSSOIdUrl()}
+          onClick={(evt: React.MouseEvent) => handleLoginClick(evt)}
           size="500"
           variant="Secondary"
           fill="Soft"

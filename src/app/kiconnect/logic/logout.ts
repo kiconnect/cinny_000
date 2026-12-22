@@ -3,6 +3,7 @@ import type { ClientConfig } from '../../hooks/useClientConfig';
 import { removeLocalWebPushSubscription } from '../push/webPush';
 import { UNLOCK_ID_TOKEN_KEY } from '../lock/storage';
 import { beginSilentLogoutAuthentication } from './logoutOidc';
+import { isNativeApp, openNativeBrowser } from '../native/nativeApp';
 
 type KeycloakLogoutConfig = {
   issuer?: string;
@@ -60,6 +61,16 @@ async function buildKeycloakLogoutUrl(): Promise<string> {
   url.searchParams.set('client_id', clientId);
   url.searchParams.set('post_logout_redirect_uri', postLogoutRedirect);
   if (unlockIdToken) url.searchParams.set('id_token_hint', unlockIdToken);
+  return url.toString();
+}
+
+// In der App gibt es keine bei Keycloak eingetragene Rücksprungadresse. Die Keycloak-Sitzung
+// wird deshalb im Browserfenster des Geräts beendet (Keycloak fragt dort einmal nach).
+async function buildNativeKeycloakLogoutUrl(): Promise<string> {
+  const config: KeycloakLogoutConfig = (await getClientConfig()).keycloakLogout ?? {};
+  const issuer = config.issuer ?? 'https://sso.id-am.at/realms/KIconnect';
+  const url = new URL(`${issuer}/protocol/openid-connect/logout`);
+  url.searchParams.set('client_id', config.clientId ?? 'kiconnect-matrix');
   return url.toString();
 }
 
@@ -128,8 +139,13 @@ export async function clientLogout(
   mx: MatrixClient,
   options?: { skipTokenAcquisition?: boolean; skipKeycloak?: boolean }
 ): Promise<void> {
+  const nativeApp = isNativeApp();
   const storedToken = localStorage.getItem(UNLOCK_ID_TOKEN_KEY);
-  if (!options?.skipTokenAcquisition && (!storedToken || !isUnexpiredIdToken(storedToken))) {
+  if (
+    !nativeApp &&
+    !options?.skipTokenAcquisition &&
+    (!storedToken || !isUnexpiredIdToken(storedToken))
+  ) {
     await beginSilentLogoutAuthentication(await getClientConfig());
     return;
   }
@@ -143,7 +159,9 @@ export async function clientLogout(
     'clearAppBadge' in navigator
       ? navigator.clearAppBadge().catch(() => undefined)
       : Promise.resolve();
-  const keycloakLogoutUrlPromise = buildKeycloakLogoutUrl();
+  const keycloakLogoutUrlPromise = nativeApp
+    ? buildNativeKeycloakLogoutUrl()
+    : buildKeycloakLogoutUrl();
   const preparationCleanup = Promise.allSettled([
     removeCurrentDevicePushers(mx),
     removeLocalWebPushSubscription(),
@@ -173,5 +191,10 @@ export async function clientLogout(
   await settleWithin(Promise.allSettled([mx.logout(), deleteAllIndexedDBForOrigin()]));
 
   // Matrix and local state are gone; now terminate the Keycloak browser SSO.
+  if (nativeApp) {
+    if (!options?.skipKeycloak) await openNativeBrowser(keycloakLogoutUrl).catch(() => undefined);
+    window.location.replace('/');
+    return;
+  }
   window.location.replace(options?.skipKeycloak ? '/' : keycloakLogoutUrl);
 }
