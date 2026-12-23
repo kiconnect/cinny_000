@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Box, Text, color } from 'folds';
+import React, { useMemo, useState } from 'react';
+import { Box, Button, Text, color } from 'folds';
 import { Link, useSearchParams } from 'react-router-dom';
 import { SSOAction } from 'matrix-js-sdk';
 import { useAuthFlows } from '../../../hooks/useAuthFlows';
@@ -14,6 +14,8 @@ import { usePathWithOrigin } from '../../../hooks/usePathWithOrigin';
 import { LoginPathSearchParams } from '../../paths';
 import { useClientConfig } from '../../../hooks/useClientConfig';
 import * as css from '../styles.css';
+import { isNativeApp } from '../../../kiconnect/native/nativeApp';
+import { Registration } from '../../../kiconnect/registration/Registration';
 
 const getLoginTokenSearchParam = () => {
   // when using hasRouter query params in existing route
@@ -37,7 +39,8 @@ const useLoginSearchParams = (searchParams: URLSearchParams): LoginPathSearchPar
 
 export function Login() {
   const server = useAuthServer();
-  const { hashRouter, hidePasswordLogin } = useClientConfig();
+  const { hashRouter, hidePasswordLogin, deployment } = useClientConfig();
+  const [passkeyLogin, setPasskeyLogin] = useState(false);
   const { loginFlows } = useAuthFlows();
   const [searchParams] = useSearchParams();
   const loginSearchParams = useLoginSearchParams(searchParams);
@@ -54,6 +57,24 @@ export function Login() {
   }
 
   const parsedFlows = useParsedLoginFlows(loginFlows.flows);
+
+  // In der App beginnen Patienten mit der Registrierung; die Anmeldung mit Passkey bleibt erreichbar
+  // (bestehende Konten, Ordinationsteam). Auf Dev lässt sich die Registrierung auch im Browser ansehen.
+  const registrationStart =
+    isNativeApp() ||
+    (deployment === 'dev' && localStorage.getItem('kiconnect.registration.preview') === '1');
+  if (registrationStart && !passkeyLogin && !loginSearchParams.loginToken && !loginTokenForHashRouter) {
+    return (
+      <Box direction="Column" gap="500">
+        <Registration />
+        <Button type="button" variant="Secondary" fill="Soft" size="400" onClick={() => setPasskeyLogin(true)}>
+          <Text as="span" size="B400">
+            Ich habe schon ein Konto mit Passkey
+          </Text>
+        </Button>
+      </Box>
+    );
+  }
 
   return (
     <Box direction="Column" gap="500">

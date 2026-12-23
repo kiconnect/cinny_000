@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { App as NativeApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
+import { readOrdinationLink, storeOrdination } from '../registration/ordination';
 
 // KI-Connect als App (Capacitor): Anmeldung und Abmeldung laufen im Browserfenster
 // des Geräts, damit Passkeys wie im Browser funktionieren. Der Rückweg in die App
@@ -28,6 +29,12 @@ export const readNativeLoginToken = (url: string): string | undefined => {
 
 const handleAppUrl = (url: string | undefined): void => {
   if (!url) return;
+  // Link der Ordination (QR-Code): Die Registrierung beginnt mit dieser Ordination.
+  const ordination = readOrdinationLink(url);
+  if (ordination) {
+    storeOrdination(ordination);
+    return;
+  }
   const loginToken = readNativeLoginToken(url);
   if (!loginToken) return;
   // Ein Anmelde-Token gilt nur einmal; denselben Aufruf nach einem Neuladen nicht wiederholen.
