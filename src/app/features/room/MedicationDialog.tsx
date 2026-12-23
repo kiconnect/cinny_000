@@ -121,11 +121,12 @@ function MedicationFrame({
 }
 
 type MedicationDialogProps = {
+  onCancel?: () => void;
   inline?: boolean;
   room: Room;
 };
 
-export function MedicationDialogView({ room, inline = false }: MedicationDialogProps) {
+export function MedicationDialogView({ room, inline = false, onCancel }: MedicationDialogProps) {
   const mx = useMatrixClient();
   const dialogEvent =
     useStateEvent(room, DIALOG_EVENT as StateEvent) ??
@@ -140,9 +141,12 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
   const sending = networkSending || submitting;
   const [hideCandidate, setHideCandidate] = useState<MedicationItem>();
   const [locallySubmitted, setLocallySubmitted] = useState(false);
-  const [activeList, setActiveList] = useState<'previous' | 'search' | 'selected'>('previous');
+  const [activeList, setActiveList] = useState<'previous' | 'search' | 'selected'>(
+    inline ? 'search' : 'previous'
+  );
   const [showHidden, setShowHidden] = useState(false);
   const [localError, setLocalError] = useState<string>();
+  const [limitItemId, setLimitItemId] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [confirmRemoveId, setConfirmRemoveId] = useState<string>();
   const [relativeFirstName, setRelativeFirstName] = useState('');
@@ -159,25 +163,42 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
 
   useEffect(() => {
     const nextQuery = content.query ?? content.initial_query ?? '';
-    setQuery(nextQuery);
-    lastSentQuery.current = nextQuery;
+    // A reply to an earlier search must not replace text still being typed.
+    if (!inline || content.stage !== 'selection') {
+      setQuery(nextQuery);
+      lastSentQuery.current = nextQuery;
+    }
     setLocalError(undefined);
     setNotice(undefined);
     setConfirmRemoveId(undefined);
     setRelativeFirstName(content.beneficiary?.relative_first_name ?? '');
     setRelativeLastName(content.beneficiary?.relative_last_name ?? '');
     setRelativeSvnr(content.beneficiary?.relative_social_insurance_number ?? '');
-  }, [room.roomId, sessionId, dialogEventId, content.beneficiary]);
+  }, [
+    room.roomId,
+    sessionId,
+    dialogEventId,
+    content.beneficiary,
+    content.stage,
+    content.query,
+    content.initial_query,
+    inline,
+  ]);
 
   useEffect(() => {
+    if (inline) {
+      setQuery('');
+      lastSentQuery.current = '';
+    }
     setSubmitting(false);
     setHideCandidate(undefined);
-    setActiveList('previous');
+    setActiveList(inline ? 'search' : 'previous');
     setShowHidden(false);
     setLocallySubmitted(false);
     setNotice(undefined);
     setConfirmRemoveId(undefined);
-  }, [room.roomId, sessionId]);
+    setLimitItemId(undefined);
+  }, [room.roomId, sessionId, inline]);
 
   useEffect(() => {
     if (!submitting) return undefined;
@@ -264,9 +285,11 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
   const setPackageCount = (item: MedicationItem, nextCount: number) => {
     const currentMax = maxPackages(item);
     if (nextCount > currentMax) {
-      setNotice(MAX_PACKAGES_NOTICE);
+      setLimitItemId(item.id);
+      setConfirmRemoveId(undefined);
       return;
     }
+    setLimitItemId(undefined);
     void sendAction('set_package_count', {
       medication_id: item.id,
       package_count: Math.min(currentMax, Math.max(1, nextCount)),
@@ -276,6 +299,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
   const decrementMedication = (item: MedicationItem) => {
     const current = packageCount(item);
     if (current <= 1) {
+      setLimitItemId(undefined);
       setConfirmRemoveId(item.id);
       setNotice(undefined);
       return;
@@ -284,6 +308,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
   };
 
   const removeMedication = (medicationId: string) => {
+    setLimitItemId(undefined);
     setConfirmRemoveId(undefined);
     void sendAction('remove', { medication_id: medicationId });
   };
@@ -356,10 +381,43 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
     </span>
   );
 
+  const renderRemoveButton = (item: MedicationItem, source: 'previous' | 'selected') => (
+    <button
+      type="button"
+      disabled={sending}
+      aria-label={`${item.name} aus der ${source === 'previous' ? 'Liste' : 'Anfrage'} entfernen`}
+      onClick={() => {
+        if (source === 'previous') {
+          sendAction('hide_previous', { medication_id: item.id });
+        } else {
+          removeMedication(item.id);
+        }
+      }}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        flexShrink: 0,
+        minHeight: 44,
+        gap: 5,
+        fontSize: 14,
+        fontWeight: 600,
+        color: '#982b39',
+        background: 'transparent',
+        border: 0,
+        padding: '4px 2px',
+      }}
+    >
+      <Icon size="50" src={Icons.Delete} />
+      Entfernen
+    </button>
+  );
+
   const renderSelectedItem = (item: MedicationItem) => {
     const count = packageCount(item);
     const currentMax = maxPackages(item);
     const confirmRemove = confirmRemoveId === item.id;
+    const showLimit = limitItemId === item.id && count === currentMax;
     return (
       <Box
         key={item.id}
@@ -371,42 +429,80 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           borderBottom: '1px solid rgba(139, 139, 139, 0.35)',
         }}
       >
-        <Text style={{ overflowWrap: 'anywhere' }}>{item.name}</Text>
-        {renderEkoBadge(item)}
-        <Box gap="200" alignItems="Center" style={{ flexWrap: 'wrap' }}>
-          <Button
-            variant="Secondary"
-            disabled={sending}
-            aria-label={count <= 1 ? `${item.name} entfernen` : `${item.name} eine Packung weniger`}
-            onClick={() => decrementMedication(item)}
-            style={{
-              minWidth: 44,
-              backgroundColor: '#ffffff',
-              color: '#111111',
-              borderColor: '#8b8b8b',
-            }}
-          >
-            −
-          </Button>
-          <Text style={{ minWidth: 96, textAlign: 'center' }}>
-            {count} {packageLabel(count)}
+        <Box alignItems="Center" gap="100" style={{ justifyContent: 'space-between' }}>
+          <Text style={{ overflowWrap: 'anywhere', minWidth: 0, fontWeight: 600 }}>
+            {item.name}
           </Text>
-          <Button
-            variant="Secondary"
-            disabled={sending}
-            aria-label={`${item.name} eine Packung mehr`}
-            onClick={() => setPackageCount(item, count + 1)}
-            style={{
-              minWidth: 44,
-              backgroundColor: '#ffffff',
-              color: '#111111',
-              borderColor: '#8b8b8b',
-            }}
-          >
-            +
-          </Button>
+          {inline && renderRemoveButton(item, 'selected')}
         </Box>
-        {currentMax <= 1 && (
+        {renderEkoBadge(item)}
+        <div
+          style={{
+            display: 'grid',
+            justifyItems: 'center',
+            alignSelf: 'flex-start',
+            maxWidth: '100%',
+            gap: 5,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+            <Button
+              variant="Secondary"
+              disabled={sending}
+              aria-label={
+                count <= 1 ? `${item.name} entfernen` : `${item.name} eine Packung weniger`
+              }
+              onClick={() => decrementMedication(item)}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                padding: 0,
+                backgroundColor: '#ffffff',
+                color: '#111111',
+                borderColor: '#8b8b8b',
+              }}
+            >
+              −
+            </Button>
+            <Text style={{ minWidth: 96, textAlign: 'center' }}>
+              {count} {packageLabel(count)}
+            </Text>
+            <Button
+              variant="Secondary"
+              disabled={sending}
+              aria-label={`${item.name} eine Packung mehr`}
+              onClick={() => setPackageCount(item, count + 1)}
+              style={{
+                minWidth: 44,
+                minHeight: 44,
+                padding: 0,
+                backgroundColor: '#ffffff',
+                color: '#111111',
+                borderColor: '#8b8b8b',
+              }}
+            >
+              +
+            </Button>
+          </div>
+          {showLimit && (
+            <span
+              role="status"
+              style={{
+                color: '#8b2737',
+                background: '#fff0ee',
+                fontSize: 14,
+                fontWeight: 700,
+                lineHeight: 1.3,
+                padding: '4px 8px',
+                borderRadius: 8,
+                textAlign: 'center',
+              }}
+            >
+              {MAX_PACKAGES_NOTICE}
+            </span>
+          )}
+        </div>
+        {currentMax <= 1 && !showLimit && (
           <Text size="T200">Für dieses Medikament ist aktuell nur 1 Packung auswählbar.</Text>
         )}
         {confirmRemove && (
@@ -440,6 +536,10 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
     );
   };
 
+  const cancelSelection = async () => {
+    if (await sendAction('cancel')) onCancel?.();
+  };
+
   const submitSelection = async () => {
     setSubmitting(true);
     if (!(await sendAction('submit'))) {
@@ -468,6 +568,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
 
   useEffect(() => {
     if (!pending || query === lastSentQuery.current) return undefined;
+    if (inline && (activeList !== 'search' || query.trim().length < 2)) return undefined;
     const timeout = window.setTimeout(() => {
       lastSentQuery.current = query;
       void sendAction('search', { query });
@@ -475,7 +576,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
     return () => window.clearTimeout(timeout);
     // sendAction intentionally uses the current Matrix client and session.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending, query, sessionId]);
+  }, [pending, query, sessionId, inline, activeList]);
 
   if (!pending) return null;
 
@@ -556,7 +657,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           <Button
             variant="Secondary"
             disabled={sending}
-            onClick={() => sendAction('cancel')}
+            onClick={cancelSelection}
             style={{
               width: '100%',
               minHeight: 48,
@@ -644,7 +745,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           <Button
             variant="Secondary"
             disabled={sending}
-            onClick={() => sendAction('cancel')}
+            onClick={cancelSelection}
             style={{
               width: '100%',
               minHeight: 48,
@@ -756,7 +857,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           <Button
             variant="Secondary"
             disabled={sending}
-            onClick={() => sendAction('cancel')}
+            onClick={cancelSelection}
             style={{
               width: '100%',
               minHeight: 48,
@@ -779,6 +880,25 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
   const hiddenPrevious = Array.isArray(content.hidden_previous) ? content.hidden_previous : [];
   const selectedIds = new Set(selected.map((item) => item.id));
 
+  const pickerTitle = selected.length ? 'Ihre Rezeptanfrage' : 'Medikamente hinzufügen';
+  const submitLabel = inline ? 'Auswahl im Chat senden' : 'Bestellung im Chat abschließen';
+  const emptyHistoryMessage =
+    hiddenPrevious.length > 0
+      ? 'Alle bisherigen Medikamente sind ausgeblendet.'
+      : 'Hier sind noch keine Medikamente gespeichert.';
+  const visiblePrevious = previous.filter((item) => !selectedIds.has(item.id));
+  const visibleResults = results.filter((item) => !selectedIds.has(item.id));
+  const enoughLetters = query.trim().length >= 2;
+  const currentResults =
+    !inline || (content.query ?? '').trim().toLowerCase() === query.trim().toLowerCase();
+  let searchHint = '';
+  if (!enoughLetters) searchHint = 'Geben Sie mindestens zwei Zeichen ein.';
+  else if (!currentResults && !content.error && !localError)
+    searchHint = 'Medikamente werden gesucht …';
+  else if (currentResults && !visibleResults.length && !sending)
+    searchHint = results.length
+      ? 'Bereits in Ihrer Anfrage.'
+      : 'Kein passendes Medikament gefunden.';
   const formatDate = (timestamp: number | undefined) => {
     if (!timestamp) return '';
     return new Intl.DateTimeFormat('de-AT').format(new Date(timestamp * 1000));
@@ -817,51 +937,98 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           color: '#111111',
         }}
       >
-        <Box direction="Column" gap="100" style={{ flexShrink: 0 }}>
-          <Text id="medication-dialog-title" size="H4">
-            Medikamente auswählen
-          </Text>
-        </Box>
-
-        <Box gap="100" style={{ flexWrap: 'wrap', flexShrink: 0 }}>
-          <Button
-            style={tabStyle(activeList === 'previous')}
-            onClick={() => setActiveList('previous')}
-          >
-            Bisherige ({previous.length})
-          </Button>
-          <Button style={tabStyle(activeList === 'search')} onClick={() => setActiveList('search')}>
-            Neu suchen
-          </Button>
-          <Button
-            style={tabStyle(activeList === 'selected')}
-            onClick={() => setActiveList('selected')}
-          >
-            Ausgewählt ({selected.length})
-          </Button>
-        </Box>
-
-        {activeList === 'search' && (
-          <input
-            type="search"
-            value={query}
-            onChange={(evt: ChangeEvent<HTMLInputElement>) => setQuery(evt.currentTarget.value)}
-            placeholder="Medikament suchen"
-            autoComplete="off"
-            autoFocus
-            style={{
-              width: '100%',
-              minHeight: 44,
-              border: '2px solid rgba(127, 127, 127, 0.55)',
-              borderRadius: 8,
-              padding: '8px 12px',
-              font: 'inherit',
-              background: '#ffffff',
-              color: '#111111',
-            }}
-          />
+        {inline && (
+          <>
+            <Text id="medication-dialog-title" size="H4">
+              {pickerTitle}
+            </Text>
+            {selected.length > 0 && (
+              <div
+                style={{
+                  border: '1px solid #92c9cc',
+                  borderRadius: 12,
+                  padding: '4px 14px',
+                  background: '#f4fbfb',
+                }}
+              >
+                {selected.map((item) => renderSelectedItem(item))}
+              </div>
+            )}
+            <Button
+              variant="Secondary"
+              aria-expanded={activeList === 'previous'}
+              onClick={() => {
+                setHideCandidate(undefined);
+                setActiveList(activeList === 'previous' ? 'search' : 'previous');
+              }}
+              style={{
+                ...formButtonStyle,
+                justifyContent: 'space-between',
+                gap: 12,
+                color: '#095c65',
+                backgroundColor: activeList === 'previous' ? '#e5f6f5' : '#f5fbfb',
+                minHeight: 50,
+              }}
+            >
+              Bisher bestellte Medikamente
+              <Icon
+                size="50"
+                src={activeList === 'previous' ? Icons.ChevronTop : Icons.ChevronBottom}
+              />
+            </Button>
+          </>
         )}
+        {!inline && (
+          <>
+            <Box direction="Column" gap="100" style={{ flexShrink: 0 }}>
+              <Text id="medication-dialog-title" size="H4">
+                Medikamente auswählen
+              </Text>
+            </Box>
 
+            <Box gap="100" style={{ flexWrap: 'wrap', flexShrink: 0 }}>
+              <Button
+                style={tabStyle(activeList === 'previous')}
+                onClick={() => setActiveList('previous')}
+              >
+                Bisherige ({previous.length})
+              </Button>
+              <Button
+                style={tabStyle(activeList === 'search')}
+                onClick={() => setActiveList('search')}
+              >
+                Neu suchen
+              </Button>
+              <Button
+                style={tabStyle(activeList === 'selected')}
+                onClick={() => setActiveList('selected')}
+              >
+                Ausgewählt ({selected.length})
+              </Button>
+            </Box>
+
+            {activeList === 'search' && (
+              <input
+                type="search"
+                value={query}
+                onChange={(evt: ChangeEvent<HTMLInputElement>) => setQuery(evt.currentTarget.value)}
+                placeholder="Medikament suchen"
+                autoComplete="off"
+                autoFocus
+                style={{
+                  width: '100%',
+                  minHeight: 44,
+                  border: '2px solid rgba(127, 127, 127, 0.55)',
+                  borderRadius: 8,
+                  padding: '8px 12px',
+                  font: 'inherit',
+                  background: '#ffffff',
+                  color: '#111111',
+                }}
+              />
+            )}
+          </>
+        )}
         {(localError || content.error) && (
           <Text style={{ color: '#922536' }}>{localError ?? content.error}</Text>
         )}
@@ -877,7 +1044,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
             }}
           >
             <Text>
-              {hideCandidate.name} aus „Bisherige“ entfernen? Frühere Anforderungen bleiben
+              {hideCandidate.name} aus der Liste ausblenden? Frühere Anforderungen bleiben
               dokumentiert.
             </Text>
             <Box gap="200" justifyContent="End">
@@ -907,15 +1074,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
             alignItems="Center"
             style={{ padding: 10, border: '1px solid #6b7280', borderRadius: 8 }}
           >
-            <Text
-              style={{
-                flex: 1,
-                color: notice === MAX_PACKAGES_NOTICE ? '#922536' : undefined,
-                fontWeight: notice === MAX_PACKAGES_NOTICE ? 700 : undefined,
-              }}
-            >
-              {notice}
-            </Text>
+            <Text style={{ flex: 1 }}>{notice}</Text>
             <Button
               variant="Secondary"
               disabled={sending}
@@ -932,8 +1091,8 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           gap="300"
           style={{
             overflowY: 'auto',
-            scrollbarGutter: 'stable',
-            maxHeight: activeList === 'previous' ? 320 : undefined,
+            scrollbarGutter: inline ? 'auto' : 'stable',
+            maxHeight: !inline && activeList === 'previous' ? 320 : undefined,
             flex: inline ? 'none' : '1 1 auto',
             minHeight: 0,
             paddingRight: 2,
@@ -941,51 +1100,62 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
         >
           {activeList === 'previous' && (
             <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
-              <Text size="L400">Bisher angeforderte Medikamente</Text>
-              <Text>Tippen Sie ein Medikament an, um es auszuwählen.</Text>
-              {previous.length === 0 && <Text>Noch keine bisherigen Medikamente vorhanden.</Text>}
-              {previous
-                .filter((item) => !selectedIds.has(item.id))
-                .map((item) => (
-                  <Box key={item.id} gap="100" alignItems="Center" style={{ flexShrink: 0 }}>
+              {!inline && <Text size="L400">Bisher angeforderte Medikamente</Text>}
+              {visiblePrevious.length > 0 ? (
+                <Text>Tippen Sie auf ein Medikament, um es hinzuzufügen.</Text>
+              ) : (
+                <Text>
+                  {previous.length
+                    ? 'Alle angezeigten Medikamente sind bereits in Ihrer Anfrage.'
+                    : emptyHistoryMessage}
+                </Text>
+              )}
+              {visiblePrevious.map((item) => (
+                <Box key={item.id} gap="100" alignItems="Center" style={{ flexShrink: 0 }}>
+                  <Button
+                    variant="Secondary"
+                    disabled={sending}
+                    onClick={() => addMedication(item, 'previous')}
+                    style={{
+                      flex: '1 1 0',
+                      minWidth: 0,
+                      justifyContent: 'flex-start',
+                      flexShrink: 0,
+                      minHeight: 74,
+                      height: 'auto',
+                      padding: '12px',
+                      lineHeight: '20px',
+                      whiteSpace: 'normal',
+                      textAlign: 'left',
+                      overflowWrap: 'anywhere',
+                      backgroundColor: '#ffffff',
+                      color: '#111111',
+                      borderColor: '#8b8b8b',
+                    }}
+                  >
+                    {renderMedicationButtonContent(
+                      item,
+                      item.last_requested_at
+                        ? `· zuletzt ${formatDate(item.last_requested_at)}`
+                        : ''
+                    )}
+                  </Button>
+                  {inline ? (
+                    renderRemoveButton(item, 'previous')
+                  ) : (
                     <Button
                       variant="Secondary"
                       disabled={sending}
-                      onClick={() => addMedication(item, 'previous')}
-                      style={{
-                        flex: '1 1 0',
-                        minWidth: 0,
-                        justifyContent: 'flex-start',
-                        flexShrink: 0,
-                        minHeight: 74,
-                        height: 'auto',
-                        padding: '12px',
-                        lineHeight: '20px',
-                        whiteSpace: 'normal',
-                        textAlign: 'left',
-                        overflowWrap: 'anywhere',
-                        backgroundColor: '#ffffff',
-                        color: '#111111',
-                        borderColor: '#8b8b8b',
-                      }}
-                    >
-                      {renderMedicationButtonContent(
-                        item,
-                        `· zuletzt ${formatDate(item.last_requested_at)}`
-                      )}
-                    </Button>
-                    <Button
-                      variant="Secondary"
-                      disabled={sending}
-                      aria-label={`${item.name} aus Bisherige entfernen`}
-                      title="Aus Bisherige entfernen"
+                      aria-label={`${item.name} aus der Liste ausblenden`}
+                      title="Aus der Liste ausblenden"
                       onClick={() => setHideCandidate(item)}
                       style={{ minWidth: 44, backgroundColor: '#ffffff', color: '#111111' }}
                     >
                       <Icon size="50" src={Icons.Delete} />
                     </Button>
-                  </Box>
-                ))}
+                  )}
+                </Box>
+              ))}
               {hiddenPrevious.length > 0 && (
                 <Button
                   variant="Secondary"
@@ -1023,16 +1193,61 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
             </Box>
           )}
 
-          {activeList === 'search' && (
-            <Box direction="Column" gap="100" style={{ flex: '0 0 auto', padding: 0 }}>
-              <Text size="L400">Suchergebnisse</Text>
-              {query.trim().length < 2 && <Text>Geben Sie mindestens zwei Zeichen ein.</Text>}
-              {query.trim().length >= 2 && results.length === 0 && !sending && (
-                <Text>Kein passendes Medikament gefunden.</Text>
-              )}
-              {results
-                .filter((item) => !selectedIds.has(item.id))
-                .map((item) => (
+          {inline && (
+            <label
+              htmlFor="wc-medication-search"
+              style={{ display: 'grid', gap: 8, fontWeight: 600, fontSize: 16, color: '#142d40' }}
+            >
+              Medikamentensuche
+              <span style={{ position: 'relative', display: 'block' }}>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    left: 13,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: '#156b74',
+                    display: 'flex',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <Icon size="50" src={Icons.Search} />
+                </span>
+                <input
+                  id="wc-medication-search"
+                  type="search"
+                  value={query}
+                  autoComplete="off"
+                  placeholder="Name eingeben"
+                  onChange={(event) => {
+                    setActiveList('search');
+                    setHideCandidate(undefined);
+                    setQuery(event.currentTarget.value);
+                  }}
+                  style={{
+                    ...textInputStyle,
+                    fontWeight: 400,
+                    fontSize: 16,
+                    paddingLeft: 42,
+                    borderColor: '#729697',
+                    minHeight: 50,
+                  }}
+                />
+              </span>
+            </label>
+          )}
+          {activeList === 'search' && (!inline || query.trim().length > 0) && (
+            <Box
+              direction="Column"
+              gap="100"
+              style={{ flex: '0 0 auto', padding: 0 }}
+              aria-live="polite"
+            >
+              {!inline && <Text size="L400">Suchergebnisse</Text>}
+              {searchHint && <Text>{searchHint}</Text>}
+              {(!inline || (enoughLetters && currentResults)) &&
+                visibleResults.map((item) => (
                   <Button
                     key={item.id}
                     variant="Secondary"
@@ -1059,7 +1274,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
             </Box>
           )}
 
-          {activeList === 'selected' && (
+          {!inline && activeList === 'selected' && (
             <Box
               direction="Column"
               gap="100"
@@ -1079,7 +1294,7 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
           )}
         </Box>
 
-        {activeList !== 'selected' && selected.length > 0 && (
+        {!inline && activeList !== 'selected' && selected.length > 0 && (
           <Box
             direction="Column"
             gap="100"
@@ -1100,39 +1315,33 @@ export function MedicationDialogView({ room, inline = false }: MedicationDialogP
         )}
 
         <Box direction="Column" gap="200" style={{ flex: '0 0 auto' }}>
-          <Text size="T200">
-            {inline
-              ? 'Bitte prüfen Sie die Medikamente und Packungsanzahl. Rückfragen erscheinen hier.'
-              : 'Ihre Medikamentenauswahl ist vollständig? Im Chat geht es mit der Zusammenfassung und gegebenenfalls einer Rückfrage weiter.'}
-          </Text>
-          <Button
-            variant="Primary"
-            disabled={sending || selected.length === 0}
-            onClick={() => {
-              if (inline && activeList !== 'selected') setActiveList('selected');
-              else void submitSelection();
-            }}
-            style={{
-              width: '100%',
-              minHeight: 48,
-              backgroundColor: '#ffffff',
-              border: '2px solid #1e7f93',
-              borderRadius: 8,
-              color: '#111111',
-            }}
-          >
-            {inline && activeList !== 'selected'
-              ? 'Anfrage prüfen'
-              : submitting
-              ? 'Auswahl wird übernommen …'
-              : inline
-              ? 'Auswahl bestätigen'
-              : 'Bestellung im Chat abschließen'}
-          </Button>
+          {!inline && (
+            <Text size="T200">
+              Ihre Medikamentenauswahl ist vollständig? Im Chat geht es mit der Zusammenfassung und
+              gegebenenfalls einer Rückfrage weiter.
+            </Text>
+          )}
+          {(!inline || selected.length > 0) && (
+            <Button
+              variant="Primary"
+              disabled={sending || selected.length === 0}
+              onClick={submitSelection}
+              style={{
+                width: '100%',
+                minHeight: 48,
+                backgroundColor: inline ? '#096e73' : '#ffffff',
+                border: '2px solid #1e7f93',
+                borderRadius: 8,
+                color: inline ? '#ffffff' : '#111111',
+              }}
+            >
+              {submitting ? 'Auswahl wird gesendet …' : submitLabel}
+            </Button>
+          )}
           <Button
             variant="Secondary"
             disabled={sending}
-            onClick={() => sendAction('cancel')}
+            onClick={cancelSelection}
             style={{
               width: '100%',
               minHeight: 48,

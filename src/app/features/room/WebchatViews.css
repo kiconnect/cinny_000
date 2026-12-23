@@ -21,6 +21,18 @@
   color: #245069;
   background: transparent;
 }
+.wc-nav button:not(.wc-history) {
+  border: 1px solid transparent;
+}
+.wc-nav button:not(.wc-history)[aria-pressed='false'] {
+  background: #d7edec;
+  color: #07545a;
+  border-color: #80b7b6;
+}
+.wc-nav button:not(.wc-history)[aria-pressed='false']:hover {
+  background: #c1e3e1;
+  border-color: #398785;
+}
 .wc-nav button:hover,
 .wc-link:hover {
   background: #dcebed;

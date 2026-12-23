@@ -71,7 +71,7 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
     };
   }, [room, enabled]);
   useEffect(() => {
-    if (pending) showRx(true);
+    // Only the patient chooses a tab. A delayed Matrix update must not move focus.
     if (pending || choosing) {
       setWait(false);
       setError('');
@@ -86,14 +86,22 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
     }, 20000);
     return () => window.clearTimeout(t);
   }, [wait]);
-  const ask = async (body: string) => {
+  const ask = async (body?: string) => {
     if (wait || submitting || !enabled || pending || choosing) return;
     setSubmitting(true);
     setError('');
     setWait(true);
     setLastAction(feed.last);
     try {
-      await room.client.sendEvent(room.roomId, 'm.room.message', { msgtype: 'm.text', body });
+      if (body === undefined) {
+        await room.client.sendEvent(room.roomId, 'io.kiconnect.medication_action', {
+          protocol: 1,
+          session_id: '',
+          action: 'open_web',
+        });
+      } else {
+        await room.client.sendEvent(room.roomId, 'm.room.message', { msgtype: 'm.text', body });
+      }
     } catch {
       setWait(false);
       setLastAction('');
@@ -216,13 +224,13 @@ export function useWebchatViews(room: Room, enabled: boolean, choosing: boolean)
                 className="wc-action"
                 type="button"
                 disabled={submitting}
-                onClick={() => ask('Ich möchte ein Rezept anfordern.')}
+                onClick={() => ask()}
               >
                 Rezept anfordern
               </button>
               <p>
-                Ist ein anderes Anliegen offen, prüfen Sie bitte zuerst den Chat. Ein laufender
-                Vorgang wird nicht automatisch zurückgesetzt.
+                Ist ein anderes Anliegen offen, prüfen Sie bitte zuerst den Chat. Ein Wechsel zum
+                Chat behält Ihre Auswahl. „Abbrechen“ verwirft sie.
               </p>
             </>
           )}
